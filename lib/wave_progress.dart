@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 
 class WaveProgress extends StatefulWidget {
   final double size;
-  final Color borderColor, fillColor;
+  final Color borderColor;
+  final Color fillColor;
   final double progress;
 
   const WaveProgress({
@@ -18,7 +19,8 @@ class WaveProgress extends StatefulWidget {
   State<WaveProgress> createState() => _WaveProgressState();
 }
 
-class _WaveProgressState extends State<WaveProgress> with TickerProviderStateMixin {
+class _WaveProgressState extends State<WaveProgress>
+    with SingleTickerProviderStateMixin {
   late final AnimationController controller;
 
   @override
@@ -27,7 +29,7 @@ class _WaveProgressState extends State<WaveProgress> with TickerProviderStateMix
     controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2500),
-    )..repeat(); // Continuously animates the wave
+    )..repeat();
   }
 
   @override
@@ -41,20 +43,23 @@ class _WaveProgressState extends State<WaveProgress> with TickerProviderStateMix
     return SizedBox(
       width: widget.size,
       height: widget.size,
-      child: ClipPath(
-        clipper: CircleClipper(),
-        child: AnimatedBuilder(
-          animation: controller,
-          builder: (context, child) {
-            return CustomPaint(
-              painter: WaveProgressPainter(
-                animation: controller,
-                borderColor: widget.borderColor,
-                fillColor: widget.fillColor,
-                progress: widget.progress,
-              ),
-            );
-          },
+      child: Align(
+        alignment: Alignment.center,
+        child: ClipOval(
+          child: AnimatedBuilder(
+            animation: controller,
+            builder: (context, child) {
+              return CustomPaint(
+                size: Size(widget.size, widget.size),
+                painter: WaveProgressPainter(
+                  animation: controller,
+                  borderColor: widget.borderColor,
+                  fillColor: widget.fillColor,
+                  progress: widget.progress,
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -63,7 +68,8 @@ class _WaveProgressState extends State<WaveProgress> with TickerProviderStateMix
 
 class WaveProgressPainter extends CustomPainter {
   final Animation<double> animation;
-  final Color borderColor, fillColor;
+  final Color borderColor;
+  final Color fillColor;
   final double progress;
 
   WaveProgressPainter({
@@ -75,57 +81,78 @@ class WaveProgressPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    double p = progress / 100.0;
-    double baseHeight = (1 - p) * size.height;
+    final double p = progress.clamp(0, 100) / 100;
+    final double baseHeight = (1 - p) * size.height;
 
-    // Draw small wave
-    _drawWave(canvas, size, baseHeight, 4.2, 4.0, fillColor.withOpacity(0.5), pi * 1);
+    // Small wave
+    _drawWave(
+      canvas,
+      size,
+      baseHeight,
+      4.2,
+      4.0,
+      fillColor.withOpacity(0.5),
+      pi,
+    );
 
-    // Draw large wave
-    _drawWave(canvas, size, baseHeight, 2.2, 10.0, fillColor, 0);
+    // Big wave
+    _drawWave(
+      canvas,
+      size,
+      baseHeight,
+      2.2,
+      10.0,
+      fillColor,
+      0,
+    );
 
-    // Draw circular border
-    Paint borderPaint = Paint()
-      ..color = borderColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10.0;
+    // Border (perfect circle)
+    if (borderColor != Colors.transparent) {
+      final paint = Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * 0.04;
 
-    canvas.drawCircle(size.center(Offset.zero), size.width / 2, borderPaint);
-  }
-
-  void _drawWave(Canvas canvas, Size size, double baseHeight, double frequency, double amplitude, Color color, double phaseShift) {
-    Paint wavePaint = Paint()..color = color;
-    Path path = Path();
-    path.moveTo(0.0, baseHeight);
-
-    // Generate wave path based on sine function
-    for (double i = 0.0; i < size.width; i++) {
-      path.lineTo(
-        i,
-        baseHeight + sin((i / size.width * 2 * pi * frequency) + (animation.value * 2 * pi) + phaseShift) * amplitude,
+      canvas.drawCircle(
+        Offset(size.width / 2, size.height / 2),
+        size.width / 2,
+        paint,
       );
     }
+  }
 
-    path.lineTo(size.width, size.height);
-    path.lineTo(0.0, size.height);
-    path.close();
-    canvas.drawPath(path, wavePaint);
+  void _drawWave(
+      Canvas canvas,
+      Size size,
+      double baseHeight,
+      double frequency,
+      double amplitude,
+      Color color,
+      double phaseShift,
+      ) {
+    final paint = Paint()..color = color;
+    final path = Path()..moveTo(0, baseHeight);
+
+    for (double x = 0; x <= size.width; x++) {
+      final y = baseHeight +
+          sin(
+            (x / size.width * 2 * pi * frequency) +
+                (animation.value * 2 * pi) +
+                phaseShift,
+          ) *
+              amplitude;
+
+      path.lineTo(x, y);
+    }
+
+    path
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    canvas.drawPath(path, paint);
   }
 
   @override
-  bool shouldRepaint(CustomPainter oldDelegate) => true;
-}
-
-class CircleClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    return Path()
-      ..addOval(Rect.fromCircle(
-        center: Offset(size.width / 2, size.height / 2),
-        radius: size.width / 2,
-      ));
-  }
-
-  @override
-  bool shouldReclip(CustomClipper<Path> oldClipper) => true;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
