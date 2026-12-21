@@ -1,6 +1,6 @@
 name: wave_progress_widget
 description: A custom wave progress widget
-version: 0.0.1
+version: 0.0.2
 author: Idan Ben Shimon <studioidan@gmail.com>
 email: studioidan@gmail.com
 homepage: https://github.com/studioidan/wave_progress
