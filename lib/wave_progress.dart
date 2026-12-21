@@ -1,9 +1,10 @@
+
 import 'dart:math';
 import 'package:flutter/material.dart';
 
 class WaveProgress extends StatefulWidget {
   final double size;
-  final double progress; // 0 → 100
+  final double progress;
   final Color fillColor;
   final Color borderColor;
   final double borderWidth;
@@ -22,12 +23,14 @@ class WaveProgress extends StatefulWidget {
 }
 
 class _WaveProgressState extends State<WaveProgress>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller;
 
   @override
   void initState() {
     super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
 
     _controller = AnimationController(
       vsync: this,
@@ -36,7 +39,31 @@ class _WaveProgressState extends State<WaveProgress>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _resumeAnimation();
+    } else {
+      _controller.stop(canceled: false);
+    }
+  }
+
+  void _resumeAnimation() {
+    if (_controller.value >= 1.0) {
+      _controller.value = 0.0;
+    }
+
+    _controller.forward().then((_) {
+      if (mounted &&
+          WidgetsBinding.instance.lifecycleState ==
+              AppLifecycleState.resumed) {
+        _controller.repeat();
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
@@ -49,26 +76,23 @@ class _WaveProgressState extends State<WaveProgress>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 🌊 Waves
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) {
-                return CustomPaint(
-                  painter: _WavePainter(
-                    animationValue: _controller.value,
-                    progress: widget.progress,
-                    color: widget.fillColor,
-                  ),
-                );
-              },
+            RepaintBoundary(
+              child: CustomPaint(
+                painter: _WavePainter(
+                  animation: _controller,
+                  progress: widget.progress,
+                  color: widget.fillColor,
+                ),
+              ),
             ),
 
-            // 🔵 Border (drawn separately to avoid clipping issues)
             if (widget.borderColor != Colors.transparent)
-              CustomPaint(
-                painter: _BorderPainter(
-                  color: widget.borderColor,
-                  width: widget.borderWidth,
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: _BorderPainter(
+                    color: widget.borderColor,
+                    width: widget.borderWidth,
+                  ),
                 ),
               ),
           ],
@@ -79,32 +103,32 @@ class _WaveProgressState extends State<WaveProgress>
 }
 
 class _WavePainter extends CustomPainter {
-  final double animationValue;
+  final Animation<double> animation;
   final double progress;
   final Color color;
 
+  late final Paint _paint = Paint()..color = color;
+
   _WavePainter({
-    required this.animationValue,
+    required this.animation,
     required this.progress,
     required this.color,
-  });
+  }) : super(repaint: animation);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double p = (progress.clamp(0, 100)) / 100;
-    final double waterLevel = size.height * (1 - p);
+    if (size.width <= 0 || size.height <= 0) return;
 
-    final path = Path();
+    final double p = progress.clamp(0.0, 100.0) / 100.0;
+    final double waterLevel = size.height * (1.0 - p);
+    final double phase = animation.value * 2 * pi;
 
-    path.moveTo(0, waterLevel);
+    final path = Path()
+      ..moveTo(0, waterLevel);
 
-    for (double x = 0; x <= size.width; x++) {
-      final y = waterLevel +
-          sin(
-            (x / size.width * 2 * pi * 2) +
-                (animationValue * 2 * pi),
-          ) *
-              8;
+    for (double x = 0; x <= size.width; x += 2) {
+      final double y = waterLevel +
+          sin((x / size.width * 4 * pi) + phase) * 8;
 
       path.lineTo(x, y);
     }
@@ -114,19 +138,25 @@ class _WavePainter extends CustomPainter {
       ..lineTo(0, size.height)
       ..close();
 
-    canvas.drawPath(
-      path,
-      Paint()..color = color,
-    );
+    canvas.drawPath(path, _paint);
   }
 
   @override
-  bool shouldRepaint(covariant _WavePainter oldDelegate) => true;
+  bool shouldRepaint(covariant _WavePainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.color != color ||
+        oldDelegate.animation != animation;
+  }
 }
 
 class _BorderPainter extends CustomPainter {
   final Color color;
   final double width;
+
+  late final Paint _paint = Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width;
 
   _BorderPainter({
     required this.color,
@@ -135,18 +165,16 @@ class _BorderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width;
-
     canvas.drawCircle(
       size.center(Offset.zero),
       size.width / 2,
-      paint,
+      _paint,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _BorderPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BorderPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.width != width;
+  }
 }
